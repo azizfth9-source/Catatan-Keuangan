@@ -630,10 +630,24 @@ function vPengaturan() {
   <button class="p" onclick="tambahKal()">Tambahkan alarm harian ke kalender HP</button>
   <p class="mu" style="margin-top:8px">Alarm kalender berbunyi tiap hari pada jam di atas, walau aplikasi tertutup.</p>${S.peran === 'admin' ? `<button class="p" style="background:var(--cd);color:var(--ac);border:1px solid var(--ln)" onclick="ujiEmail()">Kirim email pengingat (uji)</button><p class="mu" style="margin-top:8px">Email pengingat otomatis dikirim server tiap malam bila belum ada transaksi hari itu. Cara mengaktifkan ada di PANDUAN.md.</p>` : ''}</div>
   ${(matchMedia('(display-mode: standalone)').matches || navigator.standalone) ? '' : `<div class="cd"><h3>Pasang di layar utama</h3><p class="mu">Android: ketuk tombol di bawah, atau menu titik tiga Chrome lalu Install app. iPhone: Safari, ikon Bagikan, Tambah ke Layar Utama.</p><button class="p" onclick="pasang()">Pasang di layar utama</button></div>`}
+  <div class="cd"><h3>Bot Telegram</h3><p class="mu">${D.adaTelegram ? 'Terhubung. Kirim pesan seperti "keluar 25000 makan siang tunai" ke bot.' : 'Catat transaksi cepat lewat chat Telegram.'}</p>${D.adaTelegram ? '<button class="d" onclick="putusTg()">Putuskan Telegram</button>' : '<button class="p" onclick="hubTg()">Hubungkan Telegram</button>'}</div>
   <div class="cd"><h3>Akun</h3><p class="mu">Masuk sebagai ${esc(S.nama)} (${esc(S.peran)})</p></div>`;
 }
 async function ujiEmail() {
   try { const r = await api('ujiPengingat'); toast('Email uji terkirim ke ' + r, 1); }
+  catch (e) { toast(e.message, 0); }
+}
+async function hubTg() {
+  try {
+    const r = await api('kodeTelegram');
+    bukaSheet(`<h3>Hubungkan Telegram</h3><p class="mu">Ketuk tombol di bawah, lalu tekan <b>Start</b> di Telegram. Bot membalas dalam sekitar 1 menit.</p>
+    ${r.bot ? `<a class="p" style="display:block;text-align:center;text-decoration:none" href="https://t.me/${esc(r.bot)}?start=${esc(r.kode)}" target="_blank" rel="noopener">Buka Telegram</a>` : ''}
+    <p class="mu" style="margin-top:12px">Atau kirim manual ke bot: <b>/hubung ${esc(r.kode)}</b><br>Kode berlaku 10 menit. Setelah bot membalas, kembali ke sini dan buka lagi menu Pengaturan.</p>`);
+  } catch (e) { toast(e.message, 0); }
+}
+async function putusTg() {
+  if (!confirm('Putuskan Telegram dari akunmu?')) return;
+  try { await api('putusTelegram'); toast('Telegram diputuskan', 1); await muat(); }
   catch (e) { toast(e.message, 0); }
 }
 function tambahKal() {
