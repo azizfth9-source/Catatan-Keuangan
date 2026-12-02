@@ -91,7 +91,8 @@ input:focus,select:focus{outline:2px solid var(--ac);outline-offset:0}
     <button class="ib pw" onclick="keluar()" aria-label="Keluar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 3v8M6.4 6.8a8 8 0 1 0 11.2 0"/></svg></button>
   </nav>
 </div>
-<div id="lock" hidden><div class="lk"><h2 id="lkj" style="font-size:22px"></h2><p class="mu" id="lks"></p><div id="lkd"><i></i><i></i><i></i><i></i><i></i><i></i></div><div id="lkp"></div><button class="xs" id="lkb" style="color:var(--mu);margin-top:14px"></button>
+<div id="lock" hidden><div class="lk"><h2 id="lkj" style="font-size:22px"></h2><p class="mu" id="lks"></p><div id="lkd"><i></i><i></i><i></i><i></i><i></i><i></i></div><div id="lkp"></div><button class="xs" id="lkbio" hidden style="color:var(--ac);margin-top:14px;display:block;width:100%" onclick="bioBuka()">Gunakan sidik jari / Face ID</button>
+<button class="xs" id="lkb" style="color:var(--mu);margin-top:8px"></button>
 <div id="lkr" hidden style="margin-top:10px"><input type="password" id="lkpw" placeholder="Password akun" autocomplete="current-password"><button class="p" onclick="resetPin()">Reset PIN</button></div></div></div>
 <div id="ov" onclick="tutup()"></div>
 <aside id="dr"></aside>
@@ -145,7 +146,7 @@ async function masuk(ev) {
 }
 function keluar(paksa) {
   if (!paksa && !confirm('Keluar dari aplikasi?')) return;
-  S = {}; localStorage.removeItem('ck'); tutup(); render();
+  S = {}; localStorage.removeItem('ck'); localStorage.removeItem('ckbio'); tutup(); render();
 }
 async function muat() {
   try { D = await api('muat'); dimuat = true; if (!!D.adaPin !== !!S.adaPin) { S.adaPin = !!D.adaPin; simpanS(); } ['anggaran', 'utang', 'target', 'berulang'].forEach(k => D[k] = D[k] || []); render(); } catch (e) { toast(e.message, 0); }
@@ -520,10 +521,11 @@ let lk = '', lkTmp = '', lkLama = '', lkMode = 'buka', salah = 0, hiddenAt = 0;
 const LJ = { buka: ['Masukkan PIN', 'Aplikasi terkunci'], baru: ['Buat PIN baru', 'Pilih 6 angka'], ulang: ['Ulangi PIN', 'Masukkan PIN yang sama'], lama: ['PIN lama', 'Masukkan PIN saat ini'], matikan: ['Matikan PIN', 'Masukkan PIN saat ini'] };
 const hx = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
 const hPin = async (p, salt) => hx(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(salt + p)));
-function kunci(mode) { tutup(); lkMode = mode; lk = ''; lkTmp = ''; $('#lock').hidden = false; judulLock(); dots(); }
+function kunci(mode) { tutup(); lkMode = mode; lk = ''; lkTmp = ''; $('#lock').hidden = false; judulLock(); dots(); if (mode === 'buka' && bioAda()) setTimeout(bioBuka, 400); }
 function judulLock() {
   $('#lkj').textContent = LJ[lkMode][0]; $('#lks').textContent = LJ[lkMode][1];
   const b = $('#lkb'); b.textContent = lkMode === 'buka' ? 'Lupa PIN? Reset dengan password' : 'Batal'; b.onclick = lkMode === 'buka' ? lupaPin : tutupLock;
+  $('#lkbio').hidden = !(lkMode === 'buka' && bioAda());
 }
 function dots() { document.querySelectorAll('#lkd i').forEach((e, i) => e.classList.toggle('on', i < lk.length)); }
 function tutupLock() { $('#lock').hidden = true; $('#lkr').hidden = true; lk = ''; lkTmp = ''; lkLama = ''; salah = 0; if (V === 'pengaturan') render(); }
@@ -571,6 +573,36 @@ document.addEventListener('visibilitychange', () => {
   else if (S.token && S.adaPin && $('#lock').hidden && Date.now() - hiddenAt > 60000) kunci('buka');
 });
 
+/* ----- Sidik jari / Face ID (membuka kunci di perangkat ini; PIN tetap cadangan) ----- */
+const b64u = b => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const unb64u = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+const bioDukung = () => !!(window.PublicKeyCredential && navigator.credentials);
+function bioAda() {
+  try { const b = JSON.parse(localStorage.getItem('ckbio') || 'null'); return b && b.nama === S.nama && S.adaPin ? b : null; }
+  catch (e) { return null; }
+}
+async function bioAktif() {
+  try {
+    if (!(await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable())) return toast('HP ini belum punya sidik jari atau Face ID yang aktif. Atur dulu di pengaturan HP.', 0);
+    const c = await navigator.credentials.create({ publicKey: {
+      challenge: crypto.getRandomValues(new Uint8Array(32)), rp: { name: 'Catatan Keuangan', id: location.hostname },
+      user: { id: crypto.getRandomValues(new Uint8Array(16)), name: S.nama, displayName: S.nama },
+      pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
+      authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required' }, timeout: 60000 } });
+    localStorage.setItem('ckbio', JSON.stringify({ id: b64u(c.rawId), nama: S.nama }));
+    toast('Sidik jari aktif di perangkat ini', 1); render();
+  } catch (e) { toast('Sidik jari tidak jadi diaktifkan.', 0); }
+}
+async function bioBuka() {
+  const b = bioAda(); if (!b) return;
+  try {
+    await navigator.credentials.get({ publicKey: { challenge: crypto.getRandomValues(new Uint8Array(32)),
+      allowCredentials: [{ type: 'public-key', id: unb64u(b.id) }], userVerification: 'required', rpId: location.hostname, timeout: 60000 } });
+    if (!$('#lock').hidden && lkMode === 'buka') tutupLock();
+  } catch (e) {}
+}
+function bioMati() { localStorage.removeItem('ckbio'); toast('Sidik jari dimatikan di perangkat ini', 1); render(); }
+
 /* ----- Pasang aplikasi (PWA) ----- */
 let dip = null;
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); dip = e; const b = $('#ins'); if (b) b.style.display = 'block'; });
@@ -591,7 +623,8 @@ function perluCatat() {
 function vPengaturan() {
   const ada = !!S.adaPin, rj = localStorage.getItem('ckrem') || '20:00';
   return `<h1>Pengaturan</h1><div class="cd"><h3>Kunci aplikasi (PIN)</h3><p class="mu">${ada ? 'PIN aktif dan tertaut ke akunmu, berlaku di semua perangkat. Aplikasi terkunci lagi bila ditinggalkan lebih dari 1 menit.' : 'Lindungi aplikasi dengan PIN 6 angka. PIN tertaut ke akunmu dan berlaku di semua perangkat.'}</p>
-  ${ada ? `<button class="p" onclick="kunci('lama')">Ubah PIN</button><button class="d" onclick="kunci('matikan')">Matikan PIN</button>` : `<button class="p" onclick="kunci('baru')">Aktifkan PIN</button>`}</div>
+  ${ada ? `<button class="p" onclick="kunci('lama')">Ubah PIN</button><button class="d" onclick="kunci('matikan')">Matikan PIN</button>` : `<button class="p" onclick="kunci('baru')">Aktifkan PIN</button>`}
+  ${ada && bioDukung() ? (bioAda() ? `<button class="d" style="color:var(--ac)" onclick="bioMati()">Matikan sidik jari di perangkat ini</button>` : `<button class="p" style="background:var(--cd);color:var(--ac);border:1px solid var(--ln)" onclick="bioAktif()">Aktifkan sidik jari / Face ID</button>`) + '<p class="mu" style="margin-top:8px">Sidik jari diatur per perangkat dan hanya membuka kunci. PIN tetap jadi cadangan.</p>' : ''}</div>
   <div class="cd"><h3>Pengingat harian</h3><p class="mu">Kartu pengingat muncul di Beranda setelah jam ini, bila belum ada transaksi atas namamu hari ini.</p><label>Jam pengingat</label><input type="time" id="rj" value="${rj}" onchange="localStorage.setItem('ckrem',this.value)">
   <label style="display:flex;gap:10px;align-items:center;margin-top:12px"><input type="checkbox" style="width:auto" ${localStorage.getItem('ckremoff') ? '' : 'checked'} onchange="this.checked?localStorage.removeItem('ckremoff'):localStorage.setItem('ckremoff','1')"> Tampilkan pengingat di Beranda</label>
   <button class="p" onclick="tambahKal()">Tambahkan alarm harian ke kalender HP</button>
