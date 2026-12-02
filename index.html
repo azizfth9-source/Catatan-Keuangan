@@ -203,7 +203,7 @@ function vRiwayat() {
 function vDompet() {
   const s = saldo();
   return `<h1>Dompet</h1><div class="cd">${D.dompet.length ? D.dompet.map((w, i) => `<div class="row" style="cursor:default;align-items:center"><div><b>${esc(w.nama)}</b><div class="mu">${rp(s[w.nama])}</div></div>${S.peran === 'admin' ? `<button class="xs" onclick="hpsD(${i})">Hapus</button>` : ''}</div>`).join('') : kosong('Belum ada dompet.')}</div>
-  <div class="cd"><h3>Tambah dompet</h3><label>Nama (mis. BCA, GoPay)</label><input id="wn" maxlength="30"><label>Saldo awal (Rp)</label><input id="ws" inputmode="numeric" oninput="fmtN(this)" placeholder="0"><button class="p" onclick="tbDompet()">Simpan dompet</button></div>`;
+  <div class="cd"><h3>Tambah dompet</h3><label>Nama (mis. BCA, GoPay)</label><input id="wn" maxlength="30"><label>Saldo awal (Rp)</label><input id="ws" inputmode="numeric" oninput="fmtN(this)" placeholder="0"><p class="mu" style="margin-top:8px">Memakai nama dompet yang pernah dihapus akan mengaktifkannya kembali beserta riwayat transaksinya. Saldonya akan sama dengan angka yang kamu isi.</p><button class="p" onclick="tbDompet()">Simpan dompet</button></div>`;
 }
 function vKategori() {
   const g = j => D.kategori.filter(k => k.jenis === j).map(k => esc(k.nama)).join(', ') || '-';
@@ -471,7 +471,7 @@ async function hpsD(i) {
   catch (e) { toast('Gagal menghapus: ' + e.message, 0); }
 }
 async function tbDompet() {
-  try { await api('tambahDompet', { nama: $('#wn').value, saldoAwal: num('#ws') }); toast('Dompet ditambahkan', 1); await muat(); }
+  try { const r = await api('tambahDompet', { nama: $('#wn').value, saldoAwal: num('#ws') }); toast(r === 'diaktifkan' ? 'Dompet lama diaktifkan kembali' : 'Dompet ditambahkan', 1); await muat(); }
   catch (e) { toast(e.message, 0); }
 }
 async function tbKat() {
